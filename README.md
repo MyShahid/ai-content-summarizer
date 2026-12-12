@@ -2,7 +2,7 @@
 
 Paste a link to any web page or JSON API and get a short AI summary plus the key points. The app fetches the URL on the server, extracts the main content, and asks a Groq-hosted LLM to summarise it.
 
-**Live demo:** _coming soon (added after deploy)_
+**Live demo:** https://ai-web-summarizer-sooty.vercel.app
 
 ## Tech stack
 
