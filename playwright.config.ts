@@ -5,6 +5,8 @@ const baseURL = externalBaseUrl || "http://localhost:3000";
 
 export default defineConfig({
   testDir: "./e2e",
+  // The Hidden API demo is local-only and runs with its own config (npm run demo:hidden-api).
+  testIgnore: "**/hidden-api-demo.spec.ts",
   // About 60 seconds per test: the HTML and JSON tests wait for a real Groq call.
   timeout: 60_000,
   expect: { timeout: 10_000 },

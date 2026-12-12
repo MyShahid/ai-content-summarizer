@@ -48,3 +48,6 @@ next-env.d.ts
 /playwright-report/
 /blob-report/
 /playwright/.cache/
+
+# local demo output (Hidden API demo screenshots, responses, video)
+/demo-output/

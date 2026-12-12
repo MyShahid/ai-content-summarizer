@@ -44,6 +44,87 @@ Try these URLs, which need no API key:
 - https://jsonplaceholder.typicode.com/users
 - https://api.github.com/repos/vercel/next.js
 
+## Hidden API mode (local only)
+
+Many pages load their real data with JavaScript from a JSON API in the background, so the HTML the server sees is almost empty. Hidden API mode opens the page in a headless browser, watches the network for those JSON calls, picks the most useful one and summarises it with the same JSON prompt as API mode. The result is labelled "Summarised from: Hidden API" and shows the endpoint URL that was used.
+
+**It is turned off in production.** The live site has no toggle and `POST /api/summarize` with `"mode": "hidden-api"` returns 404 there.
+
+### How it works
+
+1. **SSRF check** on the page URL (the same check as the other modes).
+2. **robots.txt check**, before any browser opens. The app fetches `<origin>/robots.txt` with the SSRF-safe fetch (5 second timeout, max 500 KB) and parses it with [robots-parser](https://github.com/samclarke/robots-parser), using the User-Agent `AIContentSummarizer/1.0 (+https://github.com/MyShahid/ai-content-summarizer)`.
+   - Disallowed: HTTP 403 "This site does not allow automated access to this page (robots.txt)." The browser is never opened.
+   - Missing or unreachable: allowed, reported as `"robots": "not found"`.
+3. **Headless Chromium** (Playwright) with a fresh browser context every time: no saved cookies, no downloads, no login, service workers and WebSockets blocked.
+4. **Network interception:** every request goes through a route handler that:
+   - blocks images, fonts and media
+   - blocks tracking domains (google-analytics, doubleclick, segment, hotjar, sentry)
+   - blocks any request to a private or local address, re-checking every redirect hop (redirects are followed by the handler itself, because Chromium does not send redirect hops through Playwright's route handler)
+5. **Capture:** the page loads until the network is idle, at most 20 seconds in total. Only responses with `Content-Type: application/json`, HTTP 200 and under 1 MB are kept, at most 20.
+6. **Pick and summarise:** lists of records score highest, then responses from the same site, then the amount of data. The chosen JSON is truncated and summarised by the same code as API mode.
+7. The browser is always closed (`finally`).
+
+Extra limit: 3 Hidden API requests per minute per IP (on top of the normal 10 per minute).
+
+Response fields: `"source": "hidden-api"`, `"apiUrl"`, `"capturedCount"`, `"robots"` (`"allowed"` or `"not found"`), plus the usual `title`, `url`, `summary`, `keyPoints`, `truncated`.
+
+Errors: 403 (robots.txt disallows), 422 (no JSON API calls found), 504 (page took over 20 seconds), 502 (the site blocked the headless browser or could not be opened), 429 (rate limit), 404 (feature turned off).
+
+### Why it is disabled in production
+
+- It runs a full Chromium per request: slow, memory hungry, and not available in Vercel serverless functions.
+- A browser that loads arbitrary pages has a much larger attack surface than a single `fetch`.
+- Driving a real browser against other people's sites is a choice best made by the person running it, on their own machine, for public pages they are allowed to read.
+
+Playwright stays a devDependency. It is loaded with a dynamic `import()` only when this mode runs, and `next.config.ts` lists it in `serverExternalPackages` so it is never bundled.
+
+### Enable it locally
+
+1. Install the browser once: `npx playwright install chromium`
+2. Add this line to `.env.local` (it is `false` in `.env.example`; never set it on Vercel):
+
+   ```
+   HIDDEN_API_ENABLED=true
+   ```
+
+3. `npm run dev`, open http://localhost:3000, choose **Hidden API (slower)** and summarise a URL.
+
+Example pages that load data from a JSON API:
+
+- https://quotes.toscrape.com/scroll
+- https://www.scrapethissite.com/pages/ajax-javascript/#2015 (the `#2015` makes the page load that year's data straight away)
+- https://www.scrapingcourse.com/javascript-rendering
+
+### Demo script
+
+```bash
+npm run demo:hidden-api
+```
+
+This starts its own dev server on port 3100 with `HIDDEN_API_ENABLED=true`, runs Hidden API mode on the 3 sites above in a real browser, and then shows the robots.txt block on https://www.scrapingcourse.com/ecommerce/ (its robots.txt disallows `/ecommerce/*`). It makes 3 real Groq calls and waits about a minute in the middle for the rate limit. It is not part of `npm run test:e2e`.
+
+Output (git-ignored):
+
+```
+demo-output/hidden-api/
+  <site-name>/result.png          full-page screenshot of the result
+  <site-name>/api-url.txt         the captured API URL
+  <site-name>/api-response.json   that API's JSON, pretty-printed, first 200 lines
+  <site-name>/summary.txt         the summary and key points
+  <site-name>/app-response.json   the app's full response
+  scrapingcourse-ecommerce-robots-blocked/robots-blocked.png
+  video/hidden-api-demo.webm      video of the whole run
+```
+
+### Limits
+
+- **Bot protection:** big sites often detect headless browsers (Cloudflare, CAPTCHAs) and block them. That gives the "site blocked the headless browser" error.
+- **Site terms:** robots.txt is respected, but a site's terms of service may still forbid automated access. Check them before you use this on a site.
+- **Public pages only:** no login, no cookies kept, nothing behind a paywall.
+- **Only calls made while the page loads** are seen. Data loaded after a click or scroll is missed.
+- **DNS rebinding:** the same limit as the other modes. Hostnames are checked, then resolved again when connecting.
+
 ## Security measures
 
 - **Validation:** zod schema; only `http` and `https`; max URL length 2048; URLs with embedded credentials are rejected.
@@ -61,7 +142,8 @@ Try these URLs, which need no API key:
 
 ```
 app/
-  page.tsx                  Frontend (client component)
+  page.tsx                  Server wrapper (reads the HIDDEN_API_ENABLED flag)
+  summarizer.tsx            Frontend (client component)
   layout.tsx                Root layout and metadata
   globals.css               Tailwind entry
   api/summarize/route.ts    POST /api/summarize (Node.js runtime)
@@ -72,11 +154,14 @@ lib/
   content-type.ts           HTML / JSON / unsupported detection
   extract.ts                Main-text extraction with cheerio
   json-mode.ts              JSON parsing, pretty-printing, truncation
+  hidden-api.ts             Hidden API mode: headless browser capture (local only)
+  robots.ts                 robots.txt fetch and check
+  feature-flags.ts          HIDDEN_API_ENABLED flag
   ai.ts                     Groq call, prompts, safe response parsing
   rate-limit.ts             In-memory per-IP rate limiter
   errors.ts                 AppError (user-safe errors)
 tests/                      Vitest unit tests
-e2e/                        Playwright browser tests
+e2e/                        Playwright browser tests (+ local Hidden API demo)
 docs/screenshots/           Screenshots used in this README
 ```
 

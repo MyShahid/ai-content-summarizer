@@ -4,13 +4,17 @@ import { buildMessages, summarizeWithGroq } from "@/lib/ai";
 import { detectContentKind } from "@/lib/content-type";
 import { AppError } from "@/lib/errors";
 import { extractMainText, MIN_TEXT_LENGTH, truncateText } from "@/lib/extract";
+import { isHiddenApiEnabled } from "@/lib/feature-flags";
 import { fetchPage, unsupportedTypeError } from "@/lib/fetch-page";
+import { runHiddenApi } from "@/lib/hidden-api";
 import { prepareJson } from "@/lib/json-mode";
 import { clientIp, createRateLimiter } from "@/lib/rate-limit";
 import { summarizeRequestSchema } from "@/lib/validation";
 
 const MAX_MODEL_CHARS = 12_000;
 const rateLimit = createRateLimiter(10, 60_000);
+// Hidden API mode opens a real browser, so it gets its own, stricter limit.
+const hiddenApiRateLimit = createRateLimiter(3, 60_000);
 
 function errorResponse(status: number, message: string, headers?: HeadersInit) {
   return Response.json({ error: message }, { status, headers });
@@ -30,6 +34,26 @@ export async function POST(request: Request) {
       payload = await request.json();
     } catch {
       return errorResponse(400, "Request body must be JSON like { \"url\": \"https://...\" }.");
+    }
+
+    const mode =
+      payload !== null && typeof payload === "object" && "mode" in payload
+        ? (payload as { mode?: unknown }).mode
+        : undefined;
+    if (mode === "hidden-api") {
+      // Local-only feature: when the flag is off it does not exist.
+      if (!isHiddenApiEnabled()) return errorResponse(404, "Not found.");
+      const hiddenLimit = hiddenApiRateLimit(clientIp(request.headers));
+      if (!hiddenLimit.allowed) {
+        return errorResponse(429, "Hidden API mode allows 3 requests per minute. Please wait and try again.", {
+          "Retry-After": String(hiddenLimit.retryAfterSeconds),
+        });
+      }
+      const hiddenParsed = summarizeRequestSchema.safeParse(payload);
+      if (!hiddenParsed.success) {
+        return errorResponse(400, hiddenParsed.error.issues[0]?.message ?? "Invalid request.");
+      }
+      return Response.json(await runHiddenApi(hiddenParsed.data.url));
     }
 
     const parsed = summarizeRequestSchema.safeParse(payload);

@@ -18,7 +18,7 @@ export interface FetchedPage {
 }
 
 /** Reads at most maxBytes from a stream, then cancels it. */
-async function readLimited(
+export async function readLimited(
   response: Response,
   maxBytes: number,
 ): Promise<{ text: string; truncated: boolean }> {
