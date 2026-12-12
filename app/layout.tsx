@@ -13,7 +13,7 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "AI Web Page Summarizer",
+  title: "AI Content Summarizer",
   description: "Summarise any web page or JSON API with AI.",
 };
 

@@ -61,7 +61,7 @@ export default function Home() {
   return (
     <main className="mx-auto flex w-full max-w-3xl flex-1 flex-col px-4 py-12 sm:py-20">
       <header className="mb-8 text-center">
-        <h1 className="text-3xl font-bold tracking-tight sm:text-4xl">AI Web Page Summarizer</h1>
+        <h1 className="text-3xl font-bold tracking-tight sm:text-4xl">AI Content Summarizer</h1>
         <p className="mt-3 text-base text-zinc-600 dark:text-zinc-400">
           Paste a link to a web page or a JSON API. Get a short summary and the key points.
         </p>

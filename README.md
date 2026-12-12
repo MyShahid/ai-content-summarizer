@@ -1,8 +1,10 @@
-# AI Web Page Summarizer
+# AI Content Summarizer
 
 Paste a link to any web page or JSON API and get a short AI summary plus the key points. The app fetches the URL on the server, extracts the main content, and asks a Groq-hosted LLM to summarise it.
 
-**Live demo:** https://ai-web-summarizer-sooty.vercel.app
+**Live demo:** https://ai-content-summarizer-app.vercel.app (the old URL https://ai-web-summarizer-sooty.vercel.app also still works)
+
+**Repository:** https://github.com/MyShahid/ai-content-summarizer
 
 ## Tech stack
 
@@ -90,8 +92,8 @@ Errors: `{ "error": "message" }` with status 400 (invalid or blocked URL, invali
 1. Clone and install:
 
    ```bash
-   git clone https://github.com/MyShahid/ai-web-summarizer.git
-   cd ai-web-summarizer
+   git clone https://github.com/MyShahid/ai-content-summarizer.git
+   cd ai-content-summarizer
    npm install
    ```
 
