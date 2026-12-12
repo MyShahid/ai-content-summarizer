@@ -6,6 +6,16 @@ Paste a link to any web page or JSON API and get a short AI summary plus the key
 
 **Repository:** https://github.com/MyShahid/ai-content-summarizer
 
+## Screenshots
+
+Web page mode (https://en.wikipedia.org/wiki/Web_scraping):
+
+![HTML mode result](docs/screenshots/html-mode.png)
+
+JSON API mode (https://jsonplaceholder.typicode.com/users):
+
+![JSON mode result](docs/screenshots/json-mode.png)
+
 ## Tech stack
 
 - [Next.js](https://nextjs.org) 16 (App Router) with TypeScript in strict mode
@@ -66,6 +76,8 @@ lib/
   rate-limit.ts             In-memory per-IP rate limiter
   errors.ts                 AppError (user-safe errors)
 tests/                      Vitest unit tests
+e2e/                        Playwright browser tests
+docs/screenshots/           Screenshots used in this README
 ```
 
 ## API
@@ -120,6 +132,45 @@ npm run test    # unit tests (Vitest), no real Groq calls
 npm run lint    # ESLint
 npm run build   # production build
 ```
+
+## Browser tests (Playwright)
+
+End-to-end tests in `e2e/` drive a real Chromium browser against the running app. They cover:
+
+- Page loads with the heading, URL input and Summarize button
+- Client-side validation: an invalid URL shows an error and sends no API request
+- HTML mode: a Wikipedia page shows "Loading..." with a disabled button, then a summary card labelled "Summarised from: Web page" with at least 3 key points
+- JSON mode: a JSON API URL shows "Summarised from: JSON API" with key points
+- Blocked URL: `http://127.0.0.1` shows the blocked error and no summary card
+- Pressing Enter submits the form
+
+The HTML and JSON tests make real Groq calls (2 per run) and save the screenshots in `docs/screenshots/`. Tests run one at a time to stay under the app's rate limit.
+
+First install the browser once:
+
+```bash
+npx playwright install chromium
+```
+
+Run locally (starts `npm run dev` automatically; needs `.env.local` with your Groq key):
+
+```bash
+npm run test:e2e
+```
+
+Run against the live site by setting `E2E_BASE_URL` (no local server is started):
+
+```bash
+# macOS / Linux / Git Bash
+E2E_BASE_URL=https://ai-content-summarizer-app.vercel.app npm run test:e2e
+```
+
+```powershell
+# Windows PowerShell
+$env:E2E_BASE_URL="https://ai-content-summarizer-app.vercel.app"; npm run test:e2e; Remove-Item Env:E2E_BASE_URL
+```
+
+Failure screenshots and traces go to `test-results/`, and the HTML report to `playwright-report/` (open it with `npx playwright show-report`).
 
 ## Get a free Groq API key
 
